@@ -113,6 +113,28 @@ export function FigureDetail({ figure, onOverrideChange }: Props) {
     }
   }
 
+  const [publishing, setPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  async function handlePublish() {
+    const ok = window.confirm(
+      `${figure.name_ko}의 확정된 이미지를 Supabase Storage에 업로드하고 persons 테이블을 실제로 갱신합니다. 운영 DB에 반영됩니다. 계속할까요?`,
+    );
+    if (!ok) return;
+    setPublishing(true);
+    setPublishError(null);
+    setPublishResult(null);
+    try {
+      const res = await api.publish(figure.id);
+      setPublishResult(res.thumbnail_url);
+    } catch (e) {
+      setPublishError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   async function handleConfirm(seed: number) {
     await api.confirmCandidate(figure.id, seed);
     await loadCandidates(figure.id);
@@ -254,6 +276,16 @@ export function FigureDetail({ figure, onOverrideChange }: Props) {
           </div>
         ))}
       </div>
+
+      {candidates.some((c) => c.is_confirmed) && (
+        <div className="publish-block">
+          <button className="danger" onClick={() => void handlePublish()} disabled={publishing}>
+            {publishing ? "반영 중..." : "Supabase에 반영 (운영 DB 쓰기)"}
+          </button>
+          {publishResult && <p className="hint">업로드 완료: {publishResult}</p>}
+          {publishError && <p className="error">{publishError}</p>}
+        </div>
+      )}
     </div>
   );
 }

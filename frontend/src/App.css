@@ -6,7 +6,47 @@
 
 header h1 {
   font-size: 1.4rem;
-  margin: 0 0 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.tabs button {
+  background: none;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 0.3rem 0.9rem;
+  cursor: pointer;
+  color: inherit;
+}
+.tabs button.active {
+  background: #3a6fd8;
+  border-color: #3a6fd8;
+  color: white;
+}
+
+.batch-panel {
+  max-width: 700px;
+}
+.batch-controls {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.batch-status {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  background: rgba(127, 127, 127, 0.08);
+  border-radius: 6px;
+}
+.batch-history {
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 0.8rem;
+  font-family: ui-monospace, monospace;
 }
 
 .main-grid {
@@ -242,4 +282,23 @@ button.primary:disabled {
 .confirmed-badge {
   color: #2d6a3e;
   font-weight: bold;
+}
+
+.publish-block {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #333;
+}
+button.danger {
+  background: #8a2a2a;
+  color: white;
+  border: none;
+  padding: 0.5rem 1.2rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+button.danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

@@ -55,4 +55,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ seed }),
     }),
+
+  // Step 5 — writes to the production Supabase project (Storage + persons +
+  // portrait_generations). Only call this when the user has explicitly asked to
+  // publish this specific confirmed figure.
+  publish: (personId: string) =>
+    request<{ ok: true; thumbnail_url: string }>(`/figures/${personId}/publish`, { method: "POST" }),
 };

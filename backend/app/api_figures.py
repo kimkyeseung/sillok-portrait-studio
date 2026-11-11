@@ -276,3 +276,33 @@ def confirm_candidate(person_id: str, req: ConfirmCandidateRequest):
             (person_id,),
         )
     return {"ok": True, "note": "Confirmed locally only. Supabase Storage upload + DB update is a separate step ⑤ action requiring explicit approval."}
+
+
+@router.post("/{person_id}/publish")
+def publish(person_id: str):
+    """Step ⑤ — WRITES TO THE PRODUCTION sillok SUPABASE PROJECT.
+
+    Uploads the locally-confirmed candidate to Supabase Storage and updates
+    `persons.thumbnail`/`is_ai_generated` + inserts a `portrait_generations` row.
+    Requires the 0001_portrait_generations.sql migration to already be applied
+    (persons.is_ai_generated column + portrait_generations table).
+
+    This endpoint must only be called with the user's explicit, per-figure
+    go-ahead — there is no batch/automatic path that reaches this function."""
+    from app.publish import publish_confirmed_candidate  # local import: only touched on this explicit action
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM candidates WHERE person_id = ? AND is_confirmed = 1", (person_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(409, "No locally-confirmed candidate for this person yet — confirm one first")
+
+    result = publish_confirmed_candidate(person_id, dict(row))
+    return {
+        "ok": True,
+        "thumbnail_url": result.thumbnail_url,
+        "full_storage_path": result.full_storage_path,
+        "thumb_storage_path": result.thumb_storage_path,
+        "portrait_generation_id": result.portrait_generation_id,
+    }

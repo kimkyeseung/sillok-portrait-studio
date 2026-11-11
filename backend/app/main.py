@@ -42,6 +42,11 @@ def _detect_device() -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    from app.batch import recover_stale_running_rows
+
+    recovered = recover_stale_running_rows()
+    if recovered:
+        log.info("Recovered %d stale 'running' batch_queue row(s) from an unclean shutdown", recovered)
 
     device = _detect_device()
     log.info("Detected compute device: %s", device)
@@ -55,9 +60,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Sillok Portrait Studio — backend", lifespan=lifespan)
 
-from app.api_figures import router as figures_router  # noqa: E402  (after app created, avoids circular import)
+from app.api_batch import router as batch_router  # noqa: E402  (after app created, avoids circular import)
+from app.api_figures import router as figures_router  # noqa: E402
 
 app.include_router(figures_router)
+app.include_router(batch_router)
 
 
 class GenerateRequest(BaseModel):
