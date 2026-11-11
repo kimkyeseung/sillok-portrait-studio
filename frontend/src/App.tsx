@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useState } from "react";
+import "./App.css";
+import { api } from "./api";
+import { FigureDetail } from "./components/FigureDetail";
+import { FigureList } from "./components/FigureList";
+import type { Figure, FiguresResponse } from "./types";
+
+function App() {
+  const [data, setData] = useState<FiguresResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Figure | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await api.listFigures();
+      setData(res);
+      setSelected((prev) => (prev ? res.eligible.find((f) => f.id === prev.id) ?? prev : prev));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return (
+    <div className="app-layout">
+      <header>
+        <h1>Sillok Portrait Studio</h1>
+      </header>
+      {error && <p className="error">백엔드 연결 실패: {error}</p>}
+      {!data && !error && <p>불러오는 중...</p>}
+      {data && (
+        <div className="main-grid">
+          <FigureList
+            figures={data.eligible}
+            excluded={data.excluded}
+            onSelect={setSelected}
+            selectedId={selected?.id ?? null}
+          />
+          <div className="detail-pane">
+            {selected ? (
+              <FigureDetail figure={selected} onOverrideChange={() => void refresh()} />
+            ) : (
+              <p className="placeholder">왼쪽 목록에서 인물을 선택하세요.</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

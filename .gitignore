@@ -31,3 +31,6 @@ docs/.bkit-memory.json
 
 # Claude Code session-local state (not app config)
 .claude/
+
+# Playwright MCP test artifacts (screenshots/snapshots from manual verification)
+.playwright-mcp/

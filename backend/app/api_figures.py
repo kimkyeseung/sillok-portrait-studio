@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import engine_singleton
@@ -229,3 +230,49 @@ def list_candidates(person_id: str):
             "SELECT * FROM candidates WHERE person_id = ? ORDER BY created_at DESC", (person_id,)
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@router.get("/{person_id}/candidates/{seed}/image")
+def candidate_image(person_id: str, seed: int):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT file_path FROM candidates WHERE person_id = ? AND seed = ?", (person_id, seed)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No candidate with that seed for this person")
+    path = Path(row["file_path"])
+    if not path.is_file():
+        raise HTTPException(404, f"Candidate record exists but file is missing on disk: {path}")
+    return FileResponse(path, media_type="image/png")
+
+
+class ConfirmCandidateRequest(BaseModel):
+    seed: int
+
+
+@router.post("/{person_id}/candidates/confirm")
+def confirm_candidate(person_id: str, req: ConfirmCandidateRequest):
+    """Marks a candidate as confirmed LOCALLY only (figure_state.status = 'confirmed',
+    candidates.is_confirmed = 1). Does NOT touch Supabase — Storage upload and the
+    persons/portrait_generations writes are step ⑤ and require separate, explicit
+    human approval before they run against the production DB (per project instructions)."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM candidates WHERE person_id = ? AND seed = ?", (person_id, req.seed)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "No candidate with that seed for this person")
+
+        conn.execute("UPDATE candidates SET is_confirmed = 0 WHERE person_id = ?", (person_id,))
+        conn.execute(
+            "UPDATE candidates SET is_confirmed = 1 WHERE person_id = ? AND seed = ?", (person_id, req.seed)
+        )
+        conn.execute(
+            """
+            INSERT INTO figure_state (person_id, status, updated_at)
+            VALUES (?, 'confirmed', datetime('now'))
+            ON CONFLICT(person_id) DO UPDATE SET status = 'confirmed', updated_at = datetime('now')
+            """,
+            (person_id,),
+        )
+    return {"ok": True, "note": "Confirmed locally only. Supabase Storage upload + DB update is a separate step ⑤ action requiring explicit approval."}

@@ -1,0 +1,245 @@
+.app-layout {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 1rem 1.5rem;
+}
+
+header h1 {
+  font-size: 1.4rem;
+  margin: 0 0 1rem;
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 420px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.error {
+  color: #d33;
+}
+
+.hint {
+  color: #777;
+  font-size: 0.85rem;
+}
+
+/* ---- Figure list ---- */
+.figure-list {
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 0.75rem;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.filters input,
+.filters select {
+  flex: 1 1 auto;
+  min-width: 80px;
+}
+
+.count-line {
+  font-size: 0.85rem;
+  color: #888;
+  margin: 0.25rem 0;
+}
+
+.figure-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.figure-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.3rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.figure-row:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+.figure-row.selected {
+  background: rgba(100, 150, 255, 0.2);
+}
+.figure-row .name {
+  flex: 1;
+}
+.figure-row .years {
+  color: #888;
+  font-size: 0.8rem;
+}
+
+.tier-badge {
+  display: inline-block;
+  width: 1.4rem;
+  height: 1.4rem;
+  line-height: 1.4rem;
+  text-align: center;
+  border-radius: 4px;
+  font-weight: bold;
+  font-size: 0.75rem;
+}
+.tier-S { background: #c9a227; color: #000; }
+.tier-A { background: #8a8a8a; color: #000; }
+.tier-B { background: #5a5a5a; color: #fff; }
+
+.status-badge {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.status-not_started { background: #444; color: #ccc; }
+.status-has_candidates { background: #35557a; color: #fff; }
+.status-confirmed { background: #2d6a3e; color: #fff; }
+
+.existing-badge {
+  font-size: 0.65rem;
+  color: #c98;
+  white-space: nowrap;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  color: #7ab;
+  cursor: pointer;
+  padding: 0.3rem 0;
+  font-size: 0.85rem;
+}
+
+.excluded-rows {
+  font-size: 0.8rem;
+  color: #999;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+/* ---- Detail pane ---- */
+.detail-pane {
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 1rem;
+  min-height: 300px;
+}
+
+.placeholder {
+  color: #777;
+}
+
+.meta-line {
+  color: #999;
+  margin-top: -0.5rem;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.controls-row label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+  gap: 0.2rem;
+}
+
+.prompt-block {
+  margin: 1rem 0;
+}
+.prompt-block label {
+  display: block;
+  font-size: 0.8rem;
+  margin-bottom: 0.5rem;
+}
+.prompt-block textarea {
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.85rem;
+  margin-top: 0.25rem;
+}
+
+.generate-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  background: rgba(127, 127, 127, 0.08);
+  border-radius: 6px;
+}
+.generate-block label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+  gap: 0.2rem;
+}
+.generate-block input[type="number"] {
+  width: 5rem;
+}
+.checkbox-label {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.4rem !important;
+}
+
+button.primary {
+  background: #3a6fd8;
+  color: white;
+  border: none;
+  padding: 0.5rem 1.2rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+button.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.candidate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.candidate-card {
+  border: 1px solid #333;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.candidate-card.confirmed {
+  border-color: #2d6a3e;
+  border-width: 2px;
+}
+.candidate-card img {
+  width: 100%;
+  display: block;
+}
+.candidate-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
+  flex-wrap: wrap;
+}
+.confirmed-badge {
+  color: #2d6a3e;
+  font-weight: bold;
+}
