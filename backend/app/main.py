@@ -88,10 +88,20 @@ def health():
 
 
 @app.post("/generate", response_model=GenerateResponse)
-def generate(req: GenerateRequest):
+async def generate(req: GenerateRequest):
     """Raw, low-level single-image generation. The higher-level /figures/*/generate
     endpoint (app/api_figures.py) is what the UI actually calls; this exists for
-    direct testing (curl) and step ② verification."""
+    direct testing (curl) and step ② verification.
+
+    MUST be `async def` and must call the (synchronous, blocking) engine directly —
+    NOT via FastAPI's implicit threadpool dispatch for sync `def` routes. MLX's
+    Metal streams are thread-local; the model is loaded once on the main/event-loop
+    thread during `lifespan`, and calling generate() from a different thread (which
+    is exactly what a sync `def` route gets dispatched to) fails with
+    `RuntimeError: There is no Stream(cpu, 0) in current thread.` This does mean a
+    generation call blocks the event loop for its full duration — acceptable here
+    since the app enforces exactly one generation at a time anyway (spec: 순차 처리,
+    병렬 생성 금지) and this is a local single-user server, not a concurrent one."""
     if engine_singleton.engine is None:
         raise HTTPException(503, "Engine not loaded yet")
 

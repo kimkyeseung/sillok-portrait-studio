@@ -150,7 +150,9 @@ class GenerateCandidateRequest(BaseModel):
 
 
 @router.post("/{person_id}/generate")
-def generate_candidate(person_id: str, req: GenerateCandidateRequest):
+async def generate_candidate(person_id: str, req: GenerateCandidateRequest):
+    # async def + direct synchronous call below (not run_in_threadpool) — required so this
+    # runs on the same thread the engine was loaded on; see app/main.py's /generate docstring.
     person = _get_person_or_404(person_id)
     _require_eligible(person)  # re-checked here too — the one hard gate before any generation happens
 
