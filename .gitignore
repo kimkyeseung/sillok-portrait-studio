@@ -1,0 +1,33 @@
+# secrets
+.env
+.env.local
+backend/.env
+
+# python
+backend/venv/
+backend/__pycache__/
+backend/**/__pycache__/
+*.pyc
+
+# node
+frontend/node_modules/
+frontend/dist/
+
+# local data / generated artifacts
+output/
+data/*.sqlite3
+data/*.db
+
+# model caches (HF hub / MLX)
+.cache/
+backend/.hf_cache/
+
+# bkit plugin scratch files (unrelated to this app)
+docs/.pdca-status.json
+docs/.bkit-memory.json
+
+# os
+.DS_Store
+
+# Claude Code session-local state (not app config)
+.claude/
