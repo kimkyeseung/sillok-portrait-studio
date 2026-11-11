@@ -120,6 +120,7 @@ def prompt_preview(person_id: str, req: PromptPreviewRequest):
             name_en=person.get("name_en") or person["name_ko"],
             death_year=person["death_year"],
             field_tags=person.get("field_tags", []),
+            era_tags=person.get("era_tags", []),
             gender=req.gender,
             social_class=req.social_class,
             style_preset=req.style_preset,

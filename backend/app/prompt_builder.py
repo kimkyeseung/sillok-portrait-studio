@@ -42,33 +42,53 @@ COMMON_NEGATIVE_PROMPT = (
     "electronics, cars, contemporary background, multiple people, extra limbs, deformed"
 )
 
-# Era windows, keyed by death_year (guaranteed non-null for eligible figures — see
-# app/filters.py). Boundaries follow standard Korean historiography periodization;
-# these do NOT exist as a `persons` column or as this granularity in the ERA tag
-# (live tag only has 고대/삼국시대/고려/통일신라/조선/근현대 — see plan doc section 1),
-# so we compute the finer buckets the spec asks for ourselves.
-_ERA_WINDOWS = [
-    (668, "삼국", "Three Kingdoms of Korea period (Goguryeo/Baekje/Silla), ancient Korean royal or noble attire"),
-    (935, "통일신라", "Unified Silla period Korean attire"),
-    (1392, "고려", "Goryeo dynasty Korean attire, Goryeo-era hanbok with wide sleeves"),
+# Non-Joseon ERA tags (live values, see plan doc section 1) map directly to a fixed
+# description — used as-is whenever the person actually carries that tag, so a figure
+# who straddles a dynastic transition (e.g. a late-Goryeo general who died a few years
+# into Joseon, tagged BOTH '고려' and '조선') is described by the era the curators
+# actually assigned, not by a death-year cutoff that would misclassify them.
+_ERA_TAG_DESC = {
+    "고대": "ancient Korea (pre-Three Kingdoms), early Korean attire",
+    "삼국시대": "Three Kingdoms of Korea period (Goguryeo/Baekje/Silla), ancient Korean royal or noble attire",
+    "통일신라": "Unified Silla period Korean attire",
+    "고려": "Goryeo dynasty Korean attire, Goryeo-era hanbok with wide sleeves",
+    "근현대": "modern/contemporary Korean attire, 20th-21st century",
+}
+# '조선' needs the spec's finer split (조선 전기/후기/대한제국/일제강점기), which has no
+# matching ERA tag at all — computed from death_year only when no other ERA tag applies.
+_JOSEON_WINDOWS = [
     (1600, "조선 전기", "early Joseon dynasty Korean attire, early hanbok style"),
     (1897, "조선 후기", "late Joseon dynasty Korean attire, late hanbok style"),
     (1910, "대한제국", "Korean Empire (Daehan Jeguk) era attire, late Joseon court dress with some Western military influence"),
     (1945, "일제강점기", "Japanese colonial period in Korea, early 20th century Korean attire"),
 ]
-_MODERN_ERA = ("근현대", "modern/contemporary Korean attire, 20th-21st century")
+_JOSEON_FALLBACK = ("근현대", _ERA_TAG_DESC["근현대"])
 
 
-def resolve_era(death_year: int) -> tuple[str, str]:
-    """Returns (era_label, era_description) from death_year."""
-    for cutoff, label, desc in _ERA_WINDOWS:
+def resolve_era(death_year: int, era_tags: list[str] | None = None) -> tuple[str, str]:
+    """Returns (era_label, era_description). Prefers the person's own non-Joseon ERA
+    tag (exact match against live tag values) over any year-based guess; only computes
+    a Joseon-era sub-bucket from death_year when no such tag is present."""
+    for tag in era_tags or []:
+        if tag in _ERA_TAG_DESC:
+            return tag, _ERA_TAG_DESC[tag]
+
+    for cutoff, label, desc in _JOSEON_WINDOWS:
         if death_year <= cutoff:
             return label, desc
-    return _MODERN_ERA
+    return _JOSEON_FALLBACK
 
 
 # FIELD tag (live values, see plan doc section 1) -> (role_label, role_description template).
-# {gender} is substituted with "man"/"woman" based on the gender override.
+# {gender} is substituted with "man"/"woman" based on the gender override. ORDER MATTERS:
+# a person can carry several FIELD tags (e.g. a general who was also a scholar), and we
+# pick by this fixed priority rather than by whatever order Supabase's join happened to
+# return them in — iterating the person's own tag-list order previously made a famous
+# general (최무선, tags ['학자/문인', '장군/무신']) render as a generic scholar.
+_ROLE_PRIORITY = [
+    "왕/군주", "장군/무신", "독립운동가", "학자/문인",
+    "예술가", "종교인", "정치인", "기업인",
+]
 _ROLE_BY_FIELD_TAG = {
     "왕/군주": ("왕·왕비", "a Korean {gender} monarch wearing royal robes and a royal crown/headdress"),
     "장군/무신": ("무신", "a Korean military official ({gender}) wearing armor, holding or wearing a sword"),
@@ -96,6 +116,7 @@ class PromptInputs:
     name_en: str
     death_year: int
     field_tags: list[str] = field(default_factory=list)
+    era_tags: list[str] = field(default_factory=list)
     gender: str = "unknown"  # "male" | "female" | "unknown" — local override, never from Supabase
     social_class: str | None = None  # only meaningful when gender == "female" and role is default
     style_preset: str = DEFAULT_STYLE_PRESET
@@ -111,12 +132,13 @@ class BuiltPrompt:
 
 
 def build_prompt(inputs: PromptInputs) -> BuiltPrompt:
-    era_label, era_desc = resolve_era(inputs.death_year)
+    era_label, era_desc = resolve_era(inputs.death_year, inputs.era_tags)
     gender_word = {"male": "man", "female": "woman", "unknown": "person"}[inputs.gender]
 
+    person_field_tags = set(inputs.field_tags)
     role_label, role_template = _DEFAULT_ROLE
-    for tag in inputs.field_tags:
-        if tag in _ROLE_BY_FIELD_TAG:
+    for tag in _ROLE_PRIORITY:
+        if tag in person_field_tags:
             role_label, role_template = _ROLE_BY_FIELD_TAG[tag]
             break
 
