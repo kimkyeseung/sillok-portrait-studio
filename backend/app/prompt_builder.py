@@ -43,40 +43,46 @@ COMMON_NEGATIVE_PROMPT = (
 )
 
 # Non-Joseon ERA tags (live values, see plan doc section 1) map directly to a fixed
-# description — used as-is whenever the person actually carries that tag, so a figure
-# who straddles a dynastic transition (e.g. a late-Goryeo general who died a few years
-# into Joseon, tagged BOTH '고려' and '조선') is described by the era the curators
-# actually assigned, not by a death-year cutoff that would misclassify them.
+# description — used as-is whenever the person carries that tag. Deliberately excludes
+# '조선' and '근현대': both need the spec's finer post-Joseon split (조선 전기/후기/
+# 대한제국/일제강점기/근현대), and the live DB has no tag at that granularity — every
+# colonial-era or modern figure is just tagged '근현대' (see plan doc section 1), so
+# treating '근현대' as directly-usable would make the finer windows below dead code for
+# almost every person who needs them, and would also tell the model "modern attire"
+# in the same prompt that bans "modern clothing" elsewhere (self-contradictory for a
+# 1920s independence activist, caught when 유관순 rendered with this bug). Pre-Joseon
+# tags don't have this problem — there's no finer split requested for them, and using
+# them directly over a death-year guess correctly handles dynastic-transition figures
+# (e.g. a late-Goryeo general who died a few years into Joseon, tagged BOTH '고려' and
+# '조선' — see 최무선 in the plan doc).
 _ERA_TAG_DESC = {
     "고대": "ancient Korea (pre-Three Kingdoms), early Korean attire",
     "삼국시대": "Three Kingdoms of Korea period (Goguryeo/Baekje/Silla), ancient Korean royal or noble attire",
     "통일신라": "Unified Silla period Korean attire",
     "고려": "Goryeo dynasty Korean attire, Goryeo-era hanbok with wide sleeves",
-    "근현대": "modern/contemporary Korean attire, 20th-21st century",
 }
-# '조선' needs the spec's finer split (조선 전기/후기/대한제국/일제강점기), which has no
-# matching ERA tag at all — computed from death_year only when no other ERA tag applies.
-_JOSEON_WINDOWS = [
+_POST_GORYEO_WINDOWS = [
     (1600, "조선 전기", "early Joseon dynasty Korean attire, early hanbok style"),
     (1897, "조선 후기", "late Joseon dynasty Korean attire, late hanbok style"),
     (1910, "대한제국", "Korean Empire (Daehan Jeguk) era attire, late Joseon court dress with some Western military influence"),
     (1945, "일제강점기", "Japanese colonial period in Korea, early 20th century Korean attire"),
 ]
-_JOSEON_FALLBACK = ("근현대", _ERA_TAG_DESC["근현대"])
+_MODERN_FALLBACK = ("근현대", "contemporary Korean attire appropriate to their profession and era, 20th-21st century")
 
 
 def resolve_era(death_year: int, era_tags: list[str] | None = None) -> tuple[str, str]:
-    """Returns (era_label, era_description). Prefers the person's own non-Joseon ERA
-    tag (exact match against live tag values) over any year-based guess; only computes
-    a Joseon-era sub-bucket from death_year when no such tag is present."""
+    """Returns (era_label, era_description). Pre-Joseon ERA tags (고대/삼국시대/통일신라/고려)
+    are used directly; anyone else (조선-tagged, 근현대-tagged, or untagged) gets the
+    finer death_year-based window, since '근현대' alone doesn't say which of the three
+    post-Joseon buckets actually applies."""
     for tag in era_tags or []:
         if tag in _ERA_TAG_DESC:
             return tag, _ERA_TAG_DESC[tag]
 
-    for cutoff, label, desc in _JOSEON_WINDOWS:
+    for cutoff, label, desc in _POST_GORYEO_WINDOWS:
         if death_year <= cutoff:
             return label, desc
-    return _JOSEON_FALLBACK
+    return _MODERN_FALLBACK
 
 
 # FIELD tag (live values, see plan doc section 1) -> (role_label, role_description template).
