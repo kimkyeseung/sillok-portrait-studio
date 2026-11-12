@@ -5,6 +5,7 @@ Sillok(sillok.kr)의 사망한 역사 인물 노드에 들어갈 초상화 일�
 
 - `backend/` — Python + FastAPI + mflux(Z-Image Turbo) 추론 서버 겸 API
 - `frontend/` — Vite + React + TypeScript UI (목록 → 생성 → 검수, 배치 모드)
+- `backend/mcp_server.py` — Claude Desktop 등 MCP 클라이언트에서 UI 없이 직접 쓰는 MCP 서버
 
 ## 요구 사항
 
@@ -74,6 +75,64 @@ arch -arm64 venv/bin/python3 scripts/smoke_test.py "a puffin standing on a cliff
 ```
 
 `output/_smoke_test/`에 이미지가 저장되고, 생성 시간·peak MLX 메모리가 콘솔에 출력된다.
+
+## Claude Desktop에서 쓰기 (MCP 서버)
+
+React UI 대신 Claude Desktop에서 대화로 바로 이 앱을 쓸 수 있다. `backend/mcp_server.py`가
+FastAPI 백엔드(`app/main.py`)를 그대로 감싸는 MCP 서버다 — 실제 로직은 전부 백엔드에 있고, 이건 얇은
+어댑터. **백엔드를 미리 띄워둘 필요 없음**: 첫 MCP 도구 호출 시 떠 있지 않으면 자동으로 백그라운드에서
+띄우고(모델 캐시가 있으면 수 초, 없으면 README "실행" 절처럼 수 분) 기다린 뒤 진행한다.
+
+### 설정
+
+`~/Library/Application Support/Claude/claude_desktop_config.json`에 추가(경로는 본인 환경의 절대경로로):
+
+```json
+{
+  "mcpServers": {
+    "sillok-portrait-studio": {
+      "command": "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/venv/bin/python3",
+      "args": ["/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/mcp_server.py"]
+    }
+  }
+}
+```
+
+venv의 `python3`가 Rosetta(x86_64)로 실행되면 mflux/mlx가 깨지므로(README 상단 "Apple Silicon 주의"
+참고), 위 `command`가 그대로 안 되면 `arch`를 끼워 넣는다:
+
+```json
+      "command": "/usr/bin/arch",
+      "args": ["-arm64", "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/venv/bin/python3", "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/mcp_server.py"]
+```
+
+설정 후 Claude Desktop을 재시작하면 도구들이 잡힌다. `backend/.env`는 평소처럼 채워져 있어야 한다
+(서버가 그 파일을 읽는 건 백엔드 프로세스이지, Claude Desktop이 아님).
+
+### 제공하는 도구
+
+`person` 인자는 전부 slug("sejong-daewang"), 한글/영문 이름, 또는 uuid 중 아무거나 받는다 — 미리
+id를 찾아둘 필요 없음.
+
+| 도구 | 설명 |
+|---|---|
+| `list_figures` | 생성 대상 목록(검색/상태 필터), 제외 사유 요약 |
+| `set_figure_overrides` | 로컬 전용 티어(S/A/B)·성별 지정 |
+| `preview_prompt` | 프롬프트 미리보기 (생성 없이) |
+| `generate_candidate` | 후보 1장 생성 — **결과 이미지가 대화에 바로 표시됨**. 1024 기준 약 2분, `fast_preview=true`면 512로 약 30~40초 |
+| `list_candidates` / `show_candidate_image` | 이미 생성된 후보 목록/이미지 재조회 |
+| `confirm_candidate` | 로컬에서만 확정(되돌릴 수 있음) |
+| `publish_candidate` | **운영 Supabase에 실제로 씀** — Storage 업로드 + `persons`/`portrait_generations` 갱신. 항상 사람 승인 후에만 호출하도록 지시문에 못박아둠 |
+| `populate_batch_queue` / `start_batch_run` / `request_stop_batch` / `get_batch_status` | 배치 모드 제어 |
+
+### 직접 테스트 (Claude Desktop 없이)
+
+```bash
+cd backend
+arch -arm64 venv/bin/python3 scripts/test_mcp_server.py
+```
+
+실제 MCP 프로토콜(stdio)로 서버를 띄우고 `list_tools` + `list_figures` 호출까지 확인한다.
 
 ## .env 설정값
 

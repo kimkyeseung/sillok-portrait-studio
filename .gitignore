@@ -34,3 +34,6 @@ docs/.bkit-memory.json
 
 # Playwright MCP test artifacts (screenshots/snapshots from manual verification)
 .playwright-mcp/
+
+# MCP server auto-started backend log
+backend/mcp_backend.log
