@@ -58,7 +58,7 @@ function App() {
               />
               <div className="detail-pane">
                 {selected ? (
-                  <FigureDetail figure={selected} onOverrideChange={() => void refresh()} />
+                  <FigureDetail key={selected.id} figure={selected} onOverrideChange={() => void refresh()} />
                 ) : (
                   <p className="placeholder">왼쪽 목록에서 인물을 선택하세요.</p>
                 )}

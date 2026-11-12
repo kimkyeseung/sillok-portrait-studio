@@ -20,8 +20,11 @@ export interface Figure {
   field_tags: string[];
   tier: Tier;
   gender: Gender;
+  gender_is_override: boolean; // false = auto-detected (from royal title / summary pronouns), true = manually set
   generation_status: GenerationStatus;
   has_existing_thumbnail: boolean;
+  is_ai_generated: boolean;
+  locked: boolean; // has_existing_thumbnail && !is_ai_generated — a real (non-AI) image would be overwritten
   priority_rank: number;
 }
 
@@ -43,6 +46,7 @@ export interface PromptPreview {
   era_label: string;
   role_label: string;
   style_preset: string;
+  gender_used: Gender;
   negative_prompt_note: string;
 }
 
