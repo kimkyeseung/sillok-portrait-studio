@@ -35,6 +35,8 @@ class PublishResult:
     full_storage_path: str
     thumb_storage_path: str
     portrait_generation_id: str
+    previous_thumbnail_url: str | None
+    previous_is_ai_generated: bool
 
 
 def _to_webp_bytes(image: Image.Image, size: int, quality: int = 85) -> bytes:
@@ -51,6 +53,10 @@ def publish_confirmed_candidate(person_id: str, candidate: dict) -> PublishResul
     inserts a `portrait_generations` row. Raises on any failure — caller is
     responsible for not leaving partial state (see api_figures.py for ordering)."""
     client = get_client()
+
+    before = (
+        client.table("persons").select("thumbnail, is_ai_generated").eq("id", person_id).single().execute()
+    ).data
 
     image = Image.open(Path(candidate["file_path"]))
     full_bytes = _to_webp_bytes(image, FULL_SIZE)
@@ -97,4 +103,16 @@ def publish_confirmed_candidate(person_id: str, candidate: dict) -> PublishResul
         full_storage_path=full_path,
         thumb_storage_path=thumb_path,
         portrait_generation_id=generation_id,
+        previous_thumbnail_url=before.get("thumbnail") if before else None,
+        previous_is_ai_generated=bool(before.get("is_ai_generated")) if before else False,
     )
+
+
+def restore_thumbnail(person_id: str, thumbnail_url: str | None, is_ai_generated: bool) -> None:
+    """Undo one publish: puts persons.thumbnail/is_ai_generated back to whatever they
+    were immediately before that publish (captured in PublishResult.previous_*). Does
+    NOT delete the ai-portrait.webp/-thumb.webp objects this app uploaded — harmless to
+    leave orphaned in Storage, and deleting them would make a second undo impossible."""
+    get_client().table("persons").update(
+        {"thumbnail": thumbnail_url, "is_ai_generated": is_ai_generated}
+    ).eq("id", person_id).execute()

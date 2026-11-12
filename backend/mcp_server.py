@@ -245,26 +245,27 @@ async def set_figure_overrides(
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True))
 async def preview_prompt(
     person: str,
-    gender: str = "unknown",
-    social_class: str | None = None,
+    gender: str | None = None,
     style_preset: str = "joseon_portrait",
     ctx: Context | None = None,
 ) -> dict:
-    """Builds the image-generation prompt for a figure from their real era/role data,
-    without generating anything. Use this to see (and, if calling generate_candidate
-    afterward, optionally edit) the exact prompt first.
+    """Builds the image-generation prompt for a figure from their real era/role data
+    (royal title, military/scholar/activist role, etc. parsed from their name and
+    Sillok tags), without generating anything. Use this to see (and, if calling
+    generate_candidate afterward, optionally edit) the exact prompt first.
 
     Args:
-        gender: "male" | "female" | "unknown" — not stored in Sillok, only affects this prompt.
-        social_class: "palace" | "noble" | "commoner" — only matters for women with no
-            specific role tag (queens/monarchs ignore this, their role tag already implies status).
+        gender: "male" | "female" | "unknown" — not stored in Sillok. Omit to use the
+            figure's auto-detected gender (from royal title / summary pronouns) or any
+            manual override already set via set_figure_overrides; pass explicitly only
+            to try a different gender for this one preview.
         style_preset: "joseon_portrait" (default — Joseon-style silk portrait painting) or
             "editorial" (modern flat-color editorial illustration).
     """
     p = await _resolve_person(person, ctx)
-    body: dict[str, Any] = {"gender": gender, "style_preset": style_preset}
-    if social_class:
-        body["social_class"] = social_class
+    body: dict[str, Any] = {"style_preset": style_preset}
+    if gender:
+        body["gender"] = gender
     result = await _api("POST", f"/figures/{p['id']}/prompt-preview", ctx, json=body)
     result["person"] = p["slug"]
     return result

@@ -1,10 +1,12 @@
 """
 Prompt builder — spec section "프롬프트 빌더".
 
-Inputs are the figure's real Supabase data (era/role come only from tags — persons has
-no era/role/gender/tier columns, see plan doc section 1-2) plus two local-only, always
-human-editable overrides: gender and social class, since those fields don't exist in
-Supabase either and we deliberately do not add them there.
+Inputs are the figure's real Supabase data (era/role come only from tags and from
+name_ko itself — persons has no era/role/gender/tier columns, see plan doc section
+1-2) plus one local-only, always human-editable override: gender (see app/classify.py
+for why this is inferred automatically now rather than left at a blanket "unknown" —
+the first version rendered ~99% of figures as a genderless "a Korean person monarch",
+confirmed on real output during manual review).
 
 IMPORTANT (see app/engines/mflux_engine.py docstring): the Z-Image Turbo engine never
 actually applies `negative_prompt` (CFG is disabled for this distilled model). We still
@@ -14,6 +16,9 @@ so they have an actual effect with the default engine.
 """
 
 from dataclasses import dataclass, field
+
+from app import classify
+from app.attire import ATTIRE, attire_for
 
 STYLE_PRESETS = {
     "joseon_portrait": (
@@ -43,88 +48,94 @@ COMMON_NEGATIVE_PROMPT = (
 )
 
 # Non-Joseon ERA tags (live values, see plan doc section 1) map directly to a fixed
-# description — used as-is whenever the person carries that tag. Deliberately excludes
+# label — used as-is whenever the person carries that tag. Deliberately excludes
 # '조선' and '근현대': both need the spec's finer post-Joseon split (조선 전기/후기/
 # 대한제국/일제강점기/근현대), and the live DB has no tag at that granularity — every
 # colonial-era or modern figure is just tagged '근현대' (see plan doc section 1), so
 # treating '근현대' as directly-usable would make the finer windows below dead code for
-# almost every person who needs them, and would also tell the model "modern attire"
-# in the same prompt that bans "modern clothing" elsewhere (self-contradictory for a
-# 1920s independence activist, caught when 유관순 rendered with this bug). Pre-Joseon
-# tags don't have this problem — there's no finer split requested for them, and using
-# them directly over a death-year guess correctly handles dynastic-transition figures
-# (e.g. a late-Goryeo general who died a few years into Joseon, tagged BOTH '고려' and
-# '조선' — see 최무선 in the plan doc).
-_ERA_TAG_DESC = {
-    "고대": "ancient Korea (pre-Three Kingdoms), early Korean attire",
-    "삼국시대": "Three Kingdoms of Korea period (Goguryeo/Baekje/Silla), ancient Korean royal or noble attire",
-    "통일신라": "Unified Silla period Korean attire",
-    "고려": "Goryeo dynasty Korean attire, Goryeo-era hanbok with wide sleeves",
-}
+# almost every person who needs them, and would also tell the model "modern attire" in
+# the same prompt that bans "modern clothing" elsewhere (self-contradictory for a 1920s
+# independence activist, caught when 유관순 rendered with this bug). Pre-Joseon tags
+# don't have this problem — there's no finer split requested for them, and using them
+# directly over a death-year guess correctly handles dynastic-transition figures (e.g.
+# a late-Goryeo general who died a few years into Joseon, tagged BOTH '고려' and '조선'
+# — see 최무선 in the plan doc).
+_PRE_JOSEON_ERA_LABELS = {"고대", "삼국시대", "통일신라", "고려"}
+
+# 조선 전기/후기 boundary: the Imjin War (1592-1598) is the conventional dividing line
+# in Korean historiography, not a round number — moved from an earlier 1600 cutoff after
+# review caught it misclassifying 이순신 (이순신, died 1598 fighting in that war) as
+# "조선 전기" when every standard periodization puts him at the 전기/후기 turning point.
 _POST_GORYEO_WINDOWS = [
-    (1600, "조선 전기", "early Joseon dynasty Korean attire, early hanbok style"),
-    (1897, "조선 후기", "late Joseon dynasty Korean attire, late hanbok style"),
-    (1910, "대한제국", "Korean Empire (Daehan Jeguk) era attire, late Joseon court dress with some Western military influence"),
-    (1945, "일제강점기", "Japanese colonial period in Korea, early 20th century Korean attire"),
+    (1592, "조선 전기"),
+    (1897, "조선 후기"),
+    (1910, "대한제국"),
+    (1945, "일제강점기"),
 ]
-_MODERN_FALLBACK = ("근현대", "contemporary Korean attire appropriate to their profession and era, 20th-21st century")
+_MODERN_ERA_LABEL = "근현대"
 
 
-def resolve_era(death_year: int, era_tags: list[str] | None = None) -> tuple[str, str]:
-    """Returns (era_label, era_description). Pre-Joseon ERA tags (고대/삼국시대/통일신라/고려)
-    are used directly; anyone else (조선-tagged, 근현대-tagged, or untagged) gets the
-    finer death_year-based window, since '근현대' alone doesn't say which of the three
+def resolve_era(death_year: int, era_tags: list[str] | None = None) -> str:
+    """Returns the era_label. Pre-Joseon ERA tags (고대/삼국시대/통일신라/고려) are used
+    directly; anyone else (조선-tagged, 근현대-tagged, or untagged) gets the finer
+    death_year-based window, since '근현대' alone doesn't say which of the three
     post-Joseon buckets actually applies."""
     for tag in era_tags or []:
-        if tag in _ERA_TAG_DESC:
-            return tag, _ERA_TAG_DESC[tag]
-
-    for cutoff, label, desc in _POST_GORYEO_WINDOWS:
+        if tag in _PRE_JOSEON_ERA_LABELS:
+            return tag
+    for cutoff, label in _POST_GORYEO_WINDOWS:
         if death_year <= cutoff:
-            return label, desc
-    return _MODERN_FALLBACK
+            return label
+    return _MODERN_ERA_LABEL
 
 
-# FIELD tag (live values, see plan doc section 1) -> (role_label, role_description template).
-# {gender} is substituted with "man"/"woman" based on the gender override. ORDER MATTERS:
-# a person can carry several FIELD tags (e.g. a general who was also a scholar), and we
-# pick by this fixed priority rather than by whatever order Supabase's join happened to
-# return them in — iterating the person's own tag-list order previously made a famous
-# general (최무선, tags ['학자/문인', '장군/무신']) render as a generic scholar.
-_ROLE_PRIORITY = [
-    "왕/군주", "장군/무신", "독립운동가", "학자/문인",
-    "예술가", "종교인", "정치인", "기업인",
-]
-_ROLE_BY_FIELD_TAG = {
-    "왕/군주": ("왕·왕비", "a Korean {gender} monarch wearing royal robes and a royal crown/headdress"),
-    "장군/무신": ("무신", "a Korean military official ({gender}) wearing armor, holding or wearing a sword"),
-    "학자/문인": ("학자", "a Korean scholar-official ({gender}) wearing formal scholar's robes and a horsehair hat (gat)"),
-    "독립운동가": ("독립운동가", "a Korean independence activist ({gender}) in period-appropriate formal attire, determined expression"),
-    "예술가": ("예술가", "a Korean artist ({gender}) in period-appropriate attire"),
-    "종교인": ("종교인", "a Korean religious figure ({gender}), Buddhist monk robes if pre-modern era, otherwise modest formal attire"),
-    "정치인": ("정치인", "a Korean government official ({gender}) in formal court or official attire"),
-    "기업인": ("기업인", "a Korean businessperson ({gender}) in formal attire appropriate to their era"),
+# FIELD tag (live values, see plan doc section 1) -> attire_for() role_key, ordered by
+# priority for people who carry more than one (a person who carries several picks by
+# this fixed order, not by whatever order Supabase's join happened to return them in —
+# iterating the person's own tag-list order previously made a famous general, 최무선,
+# tags ['학자/문인', '장군/무신'], render as a generic scholar).
+_ROLE_PRIORITY = ["왕/군주", "장군/무신", "독립운동가", "학자/문인", "예술가", "종교인", "정치인", "기업인"]
+_NON_ROYAL_ROLE_KEY = {
+    "장군/무신": "general",
+    "학자/문인": "scholar",
+    "독립운동가": "scholar",  # closest available bucket; phrasing below makes the role explicit
+    "예술가": "scholar",
+    "종교인": "monk",
+    "정치인": "scholar",
+    "기업인": "scholar",
 }
-_DEFAULT_ROLE = ("인물", "a Korean historical figure ({gender}) in period-appropriate formal attire")
-
-# Spec's "여성(궁중/양반/평민)" sub-presets, used when gender=female and the figure has no
-# royal/scholar/military role tag that already implies status (i.e. the default role).
-_WOMEN_SOCIAL_CLASS = {
-    "palace": "Korean court lady (gungnyeo) attire, elaborate formal court dress",
-    "noble": "Korean noblewoman (yangban) attire, fine hanbok",
-    "commoner": "Korean commoner woman attire, simple hanbok",
+_NON_ROYAL_ROLE_LABEL = {
+    "장군/무신": "무신",
+    "학자/문인": "학자",
+    "독립운동가": "독립운동가",
+    "예술가": "예술가",
+    "종교인": "종교인",
+    "정치인": "정치인",
+    "기업인": "기업인",
 }
-DEFAULT_WOMEN_SOCIAL_CLASS = "noble"
+_NON_ROYAL_ROLE_PHRASE = {
+    "장군/무신": "Korean military official",
+    "학자/문인": "Korean scholar-official",
+    "독립운동가": "Korean independence activist",
+    "예술가": "Korean artist",
+    "종교인": "Korean religious figure",
+    "정치인": "Korean government official",
+    "기업인": "Korean businessperson",
+}
+_NON_ROYAL_ROLE_MOOD = {
+    "독립운동가": "determined expression",
+}
 
 
 @dataclass
 class PromptInputs:
+    name_ko: str
     name_en: str
+    birth_year: int | None
     death_year: int
     field_tags: list[str] = field(default_factory=list)
     era_tags: list[str] = field(default_factory=list)
     gender: str = "unknown"  # "male" | "female" | "unknown" — local override, never from Supabase
-    social_class: str | None = None  # only meaningful when gender == "female" and role is default
     style_preset: str = DEFAULT_STYLE_PRESET
 
 
@@ -137,28 +148,89 @@ class BuiltPrompt:
     style_preset: str
 
 
+def _resolve_role(inputs: PromptInputs, gender: str) -> tuple[str, str, str]:
+    """Returns (role_label, attire_key_or_text, phrase). `attire_key_or_text` is either
+    a key into app.attire.ATTIRE or already-resolved attire text."""
+    tags = set(inputs.field_tags)
+
+    if "왕/군주" in tags:
+        royal = classify.classify_royal_title(inputs.name_ko)
+        if royal:
+            attire_key, _inferred_gender, role_label = royal
+            return role_label, attire_key, None
+        if classify.is_reign_name(inputs.name_ko):
+            return "왕", "king", None
+        # FIELD=왕/군주 with neither a recognizable title nor a reign name (e.g. 주몽,
+        # a legendary founder referred to only by given name) — everyone else in this
+        # tag bucket is some kind of monarch, so defaulting to king/male here is far
+        # more likely correct than falling through to the generic "인물" bucket.
+        return "왕(추정)", "king", None
+
+    for tag in _ROLE_PRIORITY[1:]:
+        if tag in tags:
+            phrase = _NON_ROYAL_ROLE_PHRASE[tag]
+            mood = _NON_ROYAL_ROLE_MOOD.get(tag)
+            return _NON_ROYAL_ROLE_LABEL[tag], _NON_ROYAL_ROLE_KEY[tag], (f"{phrase}, {mood}" if mood else phrase)
+
+    return "인물", None, "a Korean historical figure"
+
+
+_ROYAL_SUBJECT_PHRASE = {
+    "king": "Korean king, a reigning monarch",
+    "queen": "Korean queen consort",
+    "queenDowager": "Korean queen dowager",
+    "consort": "Korean royal concubine",
+    "crownPrince": "Korean crown prince",
+    "royalPrince": "Korean royal prince",
+    "princess": "Korean princess",
+}
+
+
 def build_prompt(inputs: PromptInputs) -> BuiltPrompt:
-    era_label, era_desc = resolve_era(inputs.death_year, inputs.era_tags)
-    gender_word = {"male": "man", "female": "woman", "unknown": "person"}[inputs.gender]
+    era_label = resolve_era(inputs.death_year, inputs.era_tags)
+    gender = inputs.gender
+    gender_word = {"male": "man", "female": "woman", "unknown": "person"}[gender]
 
-    person_field_tags = set(inputs.field_tags)
-    role_label, role_template = _DEFAULT_ROLE
-    for tag in _ROLE_PRIORITY:
-        if tag in person_field_tags:
-            role_label, role_template = _ROLE_BY_FIELD_TAG[tag]
-            break
+    role_label, attire_key, phrase = _resolve_role(inputs, gender)
 
-    role_desc = role_template.format(gender=gender_word)
+    is_child = classify.died_as_child(inputs.birth_year, inputs.death_year)
+    if is_child and attire_key in _ROYAL_SUBJECT_PHRASE:
+        child_word = "boy" if gender != "female" else "girl"
+        subject_phrase = (
+            f"a Korean {child_word}, depicted as a young child who died at age "
+            f"{inputs.death_year - inputs.birth_year}"
+        )
+        attire_key = "boy" if gender != "female" else "girl"
+    elif attire_key in _ROYAL_SUBJECT_PHRASE:
+        subject_phrase = f"a {gender_word}, {_ROYAL_SUBJECT_PHRASE[attire_key]}"
+    elif phrase is not None:
+        subject_phrase = f"a {gender_word}, {phrase}"
+    else:
+        subject_phrase = f"a Korean {gender_word}"
 
-    # Default-role women get the 궁중/양반/평민 sub-preset instead of the generic "인물" line.
-    if inputs.gender == "female" and role_label == _DEFAULT_ROLE[0]:
-        social_class = inputs.social_class or DEFAULT_WOMEN_SOCIAL_CLASS
-        role_desc = f"a Korean woman, {_WOMEN_SOCIAL_CLASS.get(social_class, _WOMEN_SOCIAL_CLASS[DEFAULT_WOMEN_SOCIAL_CLASS])}"
+    if attire_key and attire_key in ATTIRE:
+        attire_text = ATTIRE[attire_key]
+    elif attire_key:
+        attire_text = attire_for(attire_key, era_label)
+    else:
+        attire_text = attire_for("scholar" if gender != "female" else "commoner_woman", era_label)
+
+    era_phrase = {
+        "고대": "ancient Korea (pre-Three Kingdoms)",
+        "삼국시대": "the Three Kingdoms of Korea period",
+        "통일신라": "the Unified Silla period",
+        "고려": "the Goryeo dynasty",
+        "조선 전기": "the early Joseon dynasty",
+        "조선 후기": "the late Joseon dynasty",
+        "대한제국": "the Korean Empire era",
+        "일제강점기": "the Japanese colonial period in Korea",
+        "근현대": "modern/contemporary Korea",
+    }.get(era_label, "the Joseon dynasty")
 
     style_desc = STYLE_PRESETS.get(inputs.style_preset, STYLE_PRESETS[DEFAULT_STYLE_PRESET])
 
     prompt = (
-        f"{role_desc}, {era_desc}, {style_desc}, {COMMON_POSITIVE_SUFFIX}"
+        f"{subject_phrase}, {era_phrase}, wearing {attire_text}, {style_desc}, {COMMON_POSITIVE_SUFFIX}"
     )
 
     return BuiltPrompt(

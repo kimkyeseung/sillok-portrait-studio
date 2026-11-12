@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app import engine_singleton
+from app import classify, engine_singleton
 from app.config import settings
 from app.filters import filter_eligible
 from app.local_db import get_conn
@@ -162,11 +162,15 @@ async def _run_loop() -> None:
 
                 built = build_prompt(
                     PromptInputs(
+                        name_ko=person["name_ko"],
                         name_en=person.get("name_en") or person["name_ko"],
+                        birth_year=person.get("birth_year"),
                         death_year=person["death_year"],
                         field_tags=person.get("field_tags", []),
                         era_tags=person.get("era_tags", []),
-                        gender="unknown",
+                        gender=classify.infer_gender(
+                            person["name_ko"], person.get("summary"), person.get("field_tags", [])
+                        ),
                     )
                 )
                 seed = random.randint(1, 2_000_000_000)

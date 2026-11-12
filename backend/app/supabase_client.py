@@ -3,7 +3,7 @@ Read access to the sillok Supabase project. Uses the service-role key (same conv
 as sillok's own server code — persons/tags have no RLS, see plan doc section 1).
 
 Only SELECTs here. Writes (thumbnail/is_ai_generated/portrait_generations) live in
-app/confirm.py and are only ever called after an explicit human "확정" action.
+app/publish.py and are only ever called after an explicit human "확정" action.
 """
 
 from functools import lru_cache
@@ -34,8 +34,9 @@ def fetch_all_persons() -> list[dict]:
     persons_resp = (
         client.table("persons")
         .select(
-            "id, slug, name_ko, name_hanja, name_en, birth_year, death_year, "
-            "summary, thumbnail, is_alive, is_published, is_deleted, follow_count, view_count"
+            "id, slug, name_ko, name_hanja, name_en, birth_year, death_year, birth_place, "
+            "summary, thumbnail, is_ai_generated, is_alive, is_published, is_deleted, "
+            "follow_count, view_count"
         )
         .eq("is_deleted", False)
         .execute()

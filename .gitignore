@@ -25,6 +25,7 @@ backend/.hf_cache/
 # bkit plugin scratch files (unrelated to this app)
 docs/.pdca-status.json
 docs/.bkit-memory.json
+docs/.pdca-snapshots/
 
 # os
 .DS_Store

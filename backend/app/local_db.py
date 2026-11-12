@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS figure_state (
                     CHECK (status IN ('not_started', 'has_candidates', 'confirmed')),
     tier_override   TEXT CHECK (tier_override IN ('S', 'A', 'B')),
     gender_override TEXT CHECK (gender_override IN ('male', 'female', 'unknown')),
+    previous_thumbnail_url TEXT,  -- persons.thumbnail as it was right before our last publish, for undo_publish
+    previous_is_ai_generated INTEGER,  -- persons.is_ai_generated as it was right before our last publish
+    has_published INTEGER NOT NULL DEFAULT 0,  -- set only by publish() — disambiguates "never published" from "published and the previous thumbnail genuinely was NULL"
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -68,6 +71,16 @@ def _connect() -> sqlite3.Connection:
 def init_db() -> None:
     with _connect() as conn:
         conn.executescript(SCHEMA)
+        # CREATE TABLE IF NOT EXISTS only applies on first creation — a column added to
+        # SCHEMA later (previous_thumbnail_url) needs its own migration for DBs that
+        # already existed before this change.
+        existing_cols = {row["name"] for row in conn.execute("PRAGMA table_info(figure_state)")}
+        if "previous_thumbnail_url" not in existing_cols:
+            conn.execute("ALTER TABLE figure_state ADD COLUMN previous_thumbnail_url TEXT")
+        if "previous_is_ai_generated" not in existing_cols:
+            conn.execute("ALTER TABLE figure_state ADD COLUMN previous_is_ai_generated INTEGER")
+        if "has_published" not in existing_cols:
+            conn.execute("ALTER TABLE figure_state ADD COLUMN has_published INTEGER NOT NULL DEFAULT 0")
 
 
 @contextmanager
