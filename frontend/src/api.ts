@@ -1,4 +1,4 @@
-import type { Candidate, FiguresResponse, Gender, PromptPreview, Tier } from "./types";
+import type { Candidate, FiguresResponse, Gender, Meme, MemePresets, PromptPreview, Tier } from "./types";
 
 const BASE = "/api";
 
@@ -79,4 +79,50 @@ export const api = {
     request<{ ok: true; restored_thumbnail_url: string | null }>(`/figures/${personId}/undo-publish`, {
       method: "POST",
     }),
+
+  // ---- 짤 모드 (local only — never touches Supabase)
+  memePresets: () => request<MemePresets>("/memes/presets"),
+
+  memePromptPreview: (body: { scene: string; style_preset: string; reaction: string; person_id?: string | null }) =>
+    request<{ prompt: string; negative_prompt: string; style_preset: string }>("/memes/prompt-preview", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  generateMeme: (body: {
+    prompt: string;
+    scene: string;
+    style_preset: string;
+    aspect: string;
+    person_id?: string | null;
+    seed?: number;
+    fast_preview?: boolean;
+    top_text?: string;
+    bottom_text?: string;
+    caption_layout?: string;
+  }) => request<Meme>("/memes/generate", { method: "POST", body: JSON.stringify(body) }),
+
+  listMemes: () => request<Meme[]>("/memes"),
+
+  updateMemeCaptions: (id: number, body: { top_text: string; bottom_text: string; caption_layout: string }) =>
+    request<Meme>(`/memes/${id}/captions`, { method: "PUT", body: JSON.stringify(body) }),
+
+  deleteMeme: (id: number) => request<{ ok: true }>(`/memes/${id}`, { method: "DELETE" }),
+
+  // Query params override the saved captions for a live preview (nothing saved).
+  memeRenderedUrl: (
+    id: number,
+    captions?: { top_text: string; bottom_text: string; layout: string },
+    download = false,
+  ) => {
+    const q = new URLSearchParams();
+    if (captions) {
+      q.set("top_text", captions.top_text);
+      q.set("bottom_text", captions.bottom_text);
+      q.set("layout", captions.layout);
+    }
+    if (download) q.set("download", "true");
+    const qs = q.toString();
+    return `${BASE}/memes/${id}/rendered${qs ? `?${qs}` : ""}`;
+  },
 };

@@ -56,6 +56,27 @@ CREATE TABLE IF NOT EXISTS batch_queue (
     started_at      TEXT,
     finished_at     TEXT
 );
+
+-- 짤 모드 (app/memes.py, app/api_memes.py). Local only — never published anywhere.
+CREATE TABLE IF NOT EXISTS memes (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id       TEXT,                -- optional Sillok figure starring in the meme
+    scene           TEXT NOT NULL,       -- user's free-form situation description
+    style_preset    TEXT NOT NULL,
+    aspect          TEXT NOT NULL,
+    prompt          TEXT NOT NULL,       -- what was actually sent to the engine (possibly hand-edited)
+    seed            INTEGER NOT NULL,
+    steps           INTEGER NOT NULL,
+    width           INTEGER NOT NULL,
+    height          INTEGER NOT NULL,
+    model_id        TEXT NOT NULL,
+    file_path       TEXT NOT NULL,       -- ./output/_memes/{id}.png (raw, no captions)
+    generation_seconds REAL,
+    top_text        TEXT NOT NULL DEFAULT '',
+    bottom_text     TEXT NOT NULL DEFAULT '',
+    caption_layout  TEXT NOT NULL DEFAULT 'classic',
+    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 

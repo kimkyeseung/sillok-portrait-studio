@@ -50,6 +50,39 @@ export interface PromptPreview {
   negative_prompt_note: string;
 }
 
+export interface MemeOption {
+  value: string;
+  label: string;
+}
+
+export interface MemePresets {
+  styles: MemeOption[];
+  aspects: (MemeOption & { width: number; height: number })[];
+  caption_layouts: MemeOption[];
+  reactions: MemeOption[];
+  defaults: { style_preset: string; aspect: string; caption_layout: string; reaction: string };
+}
+
+export interface Meme {
+  id: number;
+  person_id: string | null;
+  scene: string;
+  style_preset: string;
+  aspect: string;
+  prompt: string;
+  seed: number;
+  steps: number;
+  width: number;
+  height: number;
+  model_id: string;
+  file_path: string;
+  generation_seconds: number | null;
+  top_text: string;
+  bottom_text: string;
+  caption_layout: string;
+  created_at: string;
+}
+
 export interface Candidate {
   id: number;
   person_id: string;

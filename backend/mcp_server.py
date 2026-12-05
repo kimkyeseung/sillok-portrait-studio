@@ -63,7 +63,10 @@ mcp = MCPServer(
         "need to look up ids yourself.\n\n"
         "Generation targets are restricted to deceased, published historical figures; "
         "living people, GROUP nodes, and modern entertainers/idols are hard-excluded "
-        "and cannot be generated for, even if you pass their id directly."
+        "and cannot be generated for, even if you pass their id directly.\n\n"
+        "짤 모드: generate_meme makes meme/reaction images (짤방) for Threads posts, with "
+        "Korean captions typeset onto the image; set_meme_captions retypes them instantly. "
+        "Memes are local files only (never published) and safe to call freely."
     ),
 )
 
@@ -434,6 +437,108 @@ async def get_batch_status(ctx: Context | None = None) -> dict:
     counts. May take a while to respond while a generation is in progress (see
     request_stop_batch's note)."""
     return await _api("GET", "/batch/status", ctx)
+
+
+# ---------------------------------------------------------------- 짤 모드 (memes)
+# Local-only: nothing below writes to Supabase. Safe to call freely.
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
+async def generate_meme(
+    scene: str,
+    top_text: str = "",
+    bottom_text: str = "",
+    style_preset: str = "reaction_photo",
+    aspect: str = "portrait",
+    caption_layout: str = "classic",
+    reaction: str = "none",
+    person: str | None = None,
+    prompt: str | None = None,
+    seed: int | None = None,
+    fast_preview: bool = False,
+    ctx: Context | None = None,
+) -> list[str | Image]:
+    """짤 모드: generates a meme / reaction image (짤방) for a Threads post and returns
+    it inline WITH captions already drawn on. Local only — never published anywhere.
+
+    - scene: what's happening in the picture (Korean or English), e.g. "월요일 아침
+      출근길에 영혼이 빠져나간 표정". Describe the picture only; put the joke text in
+      top_text/bottom_text — the image model is told to draw NO text, and captions are
+      typeset afterwards with a proper Korean font (retype them later with
+      set_meme_captions without regenerating).
+    - style_preset: reaction_photo | webtoon | joseon_parody | cinematic_drama |
+      stock_photo | cctv | crude_doodle | cute_chibi
+    - reaction: the character's comedic expression — none (auto) | mental_breakdown (멘붕) |
+      dead_inside (현타) | furious (킹받음) | smug | panic | enlightened (해탈) | sobbing |
+      suspicious. Biggest single lever for making it funny.
+    - Funniest results come from a concrete, slightly absurd situation (often an
+      anachronism: a Joseon king vs. 999+ unread notifications) rather than a mood.
+    - aspect: portrait (4:5, Threads feed default) | square | story (9:16) | landscape (16:9)
+    - caption_layout: classic (white text w/ black outline on the image) | top_bar
+      (white band above, tweet-screenshot style) | bottom_bar (black subtitle bands)
+    - person: optional Sillok historical figure (slug / name / id) to star in it, dressed
+      in period-accurate attire — great with style_preset='joseon_parody'.
+    - prompt: full prompt override (skips the scene+preset builder).
+    Takes ~2 min at full size; fast_preview=True for a ~30-40s half-size draft."""
+    person_id = (await _resolve_person(person, ctx))["id"] if person else None
+    if prompt is None:
+        built = await _api(
+            "POST", "/memes/prompt-preview", ctx,
+            json={"scene": scene, "style_preset": style_preset, "reaction": reaction, "person_id": person_id},
+        )
+        prompt = built["prompt"]
+    if ctx:
+        await ctx.report_progress(0, None, "Generating meme (this will take a while)...")
+    m = await _api(
+        "POST", "/memes/generate", ctx,
+        json={
+            "prompt": prompt, "scene": scene, "style_preset": style_preset, "aspect": aspect,
+            "person_id": person_id, "seed": seed, "fast_preview": fast_preview,
+            "top_text": top_text, "bottom_text": bottom_text, "caption_layout": caption_layout,
+        },
+    )
+    return [
+        (
+            f"Meme #{m['id']} ({m['width']}x{m['height']}, seed={m['seed']}, "
+            f"{m['generation_seconds']:.0f}s). Captioned file: {m['rendered_path']} — change the "
+            f"text with set_meme_captions(meme_id={m['id']}, ...) without regenerating."
+        ),
+        Image(path=m["rendered_path"]),
+    ]
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True))
+async def set_meme_captions(
+    meme_id: int,
+    top_text: str = "",
+    bottom_text: str = "",
+    caption_layout: str = "classic",
+    ctx: Context | None = None,
+) -> list[str | Image]:
+    """Re-typesets the captions on an already-generated meme (instant, no regeneration)
+    and returns the new captioned image. Empty strings remove that caption."""
+    m = await _api(
+        "PUT", f"/memes/{meme_id}/captions", ctx,
+        json={"top_text": top_text, "bottom_text": bottom_text, "caption_layout": caption_layout},
+    )
+    return [f"Meme #{meme_id} captions updated: {m['rendered_path']}", Image(path=m["rendered_path"])]
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True))
+async def list_memes(ctx: Context | None = None) -> dict:
+    """Lists locally generated memes (newest first) with their captions and file paths."""
+    rows = await _api("GET", "/memes", ctx)
+    return {
+        "memes": [
+            {
+                "id": r["id"], "scene": r["scene"], "style_preset": r["style_preset"],
+                "size": f"{r['width']}x{r['height']}", "top_text": r["top_text"],
+                "bottom_text": r["bottom_text"], "caption_layout": r["caption_layout"],
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+    }
 
 
 if __name__ == "__main__":

@@ -4,9 +4,10 @@ import { api } from "./api";
 import { BatchPanel } from "./components/BatchPanel";
 import { FigureDetail } from "./components/FigureDetail";
 import { FigureList } from "./components/FigureList";
+import { MemePanel } from "./components/MemePanel";
 import type { Figure, FiguresResponse } from "./types";
 
-type Tab = "studio" | "batch";
+type Tab = "studio" | "batch" | "meme";
 
 function App() {
   const [tab, setTab] = useState<Tab>("studio");
@@ -39,11 +40,16 @@ function App() {
           <button className={tab === "batch" ? "active" : ""} onClick={() => setTab("batch")}>
             배치 모드
           </button>
+          <button className={tab === "meme" ? "active" : ""} onClick={() => setTab("meme")}>
+            짤 모드
+          </button>
         </nav>
       </header>
       {error && <p className="error">백엔드 연결 실패: {error}</p>}
 
       {tab === "batch" && <BatchPanel />}
+
+      {tab === "meme" && <MemePanel figures={data?.eligible ?? []} />}
 
       {tab === "studio" && (
         <>

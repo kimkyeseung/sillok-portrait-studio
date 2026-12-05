@@ -186,7 +186,22 @@ _ROYAL_SUBJECT_PHRASE = {
 }
 
 
-def build_prompt(inputs: PromptInputs) -> BuiltPrompt:
+@dataclass
+class SubjectDescription:
+    text: str  # "a man, Korean king..., the late Joseon dynasty, wearing ..." — no style, no suffix
+    era_label: str
+    role_label: str
+    # The parts, for callers that need a shorter description (meme mode: the full attire
+    # text is ~60 words and, placed up front, turns every meme into a formal portrait).
+    subject_phrase: str = ""
+    era_phrase: str = ""
+    attire_text: str = ""
+
+
+def describe_subject(inputs: PromptInputs) -> SubjectDescription:
+    """Who the figure is and what they wear, without any style/composition text.
+    Shared by build_prompt (portraits) and app/memes.py (meme mode puts the same
+    historically-dressed figure into an arbitrary comedic scene)."""
     era_label = resolve_era(inputs.death_year, inputs.era_tags)
     gender = inputs.gender
     gender_word = {"male": "man", "female": "woman", "unknown": "person"}[gender]
@@ -227,11 +242,23 @@ def build_prompt(inputs: PromptInputs) -> BuiltPrompt:
         "근현대": "modern/contemporary Korea",
     }.get(era_label, "the Joseon dynasty")
 
+    return SubjectDescription(
+        text=f"{subject_phrase}, {era_phrase}, wearing {attire_text}",
+        era_label=era_label,
+        role_label=role_label,
+        subject_phrase=subject_phrase,
+        era_phrase=era_phrase,
+        attire_text=attire_text,
+    )
+
+
+def build_prompt(inputs: PromptInputs) -> BuiltPrompt:
+    subject = describe_subject(inputs)
+    era_label, role_label = subject.era_label, subject.role_label
+
     style_desc = STYLE_PRESETS.get(inputs.style_preset, STYLE_PRESETS[DEFAULT_STYLE_PRESET])
 
-    prompt = (
-        f"{subject_phrase}, {era_phrase}, wearing {attire_text}, {style_desc}, {COMMON_POSITIVE_SUFFIX}"
-    )
+    prompt = f"{subject.text}, {style_desc}, {COMMON_POSITIVE_SUFFIX}"
 
     return BuiltPrompt(
         prompt=prompt,

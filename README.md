@@ -53,7 +53,14 @@ npm install
 
 ## 실행
 
-두 개의 터미널에서 각각 실행한다.
+프로젝트 루트에서 한 번에 실행(백엔드 + 프론트, 로그는 `[backend]`/`[frontend]` 접두어로 섞여 나옴, Ctrl+C 한 번에 둘 다 종료):
+
+```bash
+./dev.sh            # 이미 8000/5173에 떠 있는 서버는 그대로 재사용
+./dev.sh --restart  # 떠 있는 서버를 내리고 새 코드로 다시 실행 (백엔드 코드 수정 후)
+```
+
+또는 두 개의 터미널에서 각각 실행한다.
 
 ```bash
 # 터미널 1 — 백엔드 (최초 실행 시 모델 다운로드로 수 분 소요, 진행률이 콘솔에 표시됨)
@@ -124,6 +131,7 @@ id를 찾아둘 필요 없음.
 | `confirm_candidate` | 로컬에서만 확정(되돌릴 수 있음) |
 | `publish_candidate` | **운영 Supabase에 실제로 씀** — Storage 업로드 + `persons`/`portrait_generations` 갱신. 항상 사람 승인 후에만 호출하도록 지시문에 못박아둠 |
 | `populate_batch_queue` / `start_batch_run` / `request_stop_batch` / `get_batch_status` | 배치 모드 제어 |
+| `generate_meme` / `set_meme_captions` / `list_memes` | 짤 모드 — 캡션이 얹힌 짤 이미지를 대화에 바로 표시. 로컬 전용 |
 
 ### 직접 테스트 (Claude Desktop 없이)
 
@@ -133,6 +141,20 @@ arch -arm64 venv/bin/python3 scripts/test_mcp_server.py
 ```
 
 실제 MCP 프로토콜(stdio)로 서버를 띄우고 `list_tools` + `list_figures` 호출까지 확인한다.
+
+## 짤 모드 (스레드용 밈/짤방)
+
+UI 상단의 **짤 모드** 탭(또는 MCP `generate_meme`). 같은 엔진·같은 생성 잠금을 쓰므로 배치/초상화 생성 중에는 409로 거절된다.
+
+- **상황 설명**: 그림에 들어갈 장면(한국어/영어). 농담 문구는 여기가 아니라 캡션에 쓴다 — 모델에는 "글자 없음"을 지시하고,
+  캡션은 생성 후 Pillow로 시스템 한글 폰트(Apple SD Gothic Neo Bold)를 얹는다. Z-Image는 한글 글자를 제대로 못 그리고,
+  이렇게 하면 문구를 바꿀 때 재생성(약 2분)이 필요 없다. 폰트는 `.env`의 `MEME_FONT_PATH`로 바꿀 수 있다.
+- **스타일**: 리액션 사진 / 웹툰 컷 / 조선 그림 패러디 / 과몰입 영화 스틸 / 대충 그린 낙서 / 귀여운 SD 캐릭터
+- **비율**: 4:5(스레드 피드, 기본) / 1:1 / 9:16 / 16:9 — 모두 약 1MP 이하라 18GB 맥에서도 1024² 초상화와 같은 부담
+- **등장 인물(선택)**: Sillok 인물을 고르면 초상화와 같은 시대 복식 묘사가 붙는다. 초상화와 같은 대상 필터(생존 인물 등 제외)가 적용된다.
+- **캡션 레이아웃**: 클래식(흰 글씨+검은 테두리) / 상단 흰 띠(트윗 캡처풍) / 하단 검은 띠(자막풍). 생성 후 편집기에서 실시간 미리보기로 고치고
+  저장·PNG 다운로드·클립보드 복사(스레드 작성창에 바로 붙여넣기) 가능.
+- 저장 위치: `output/_memes/{id}.png`(원본), `{id}_captioned.png`(캡션 버전), 메타데이터는 로컬 SQLite `memes` 테이블. **Supabase에는 절대 쓰지 않는다.**
 
 ## .env 설정값
 

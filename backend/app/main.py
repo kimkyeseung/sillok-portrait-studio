@@ -62,9 +62,11 @@ app = FastAPI(title="Sillok Portrait Studio — backend", lifespan=lifespan)
 
 from app.api_batch import router as batch_router  # noqa: E402  (after app created, avoids circular import)
 from app.api_figures import router as figures_router  # noqa: E402
+from app.api_memes import router as memes_router  # noqa: E402
 
 app.include_router(figures_router)
 app.include_router(batch_router)
+app.include_router(memes_router)
 
 
 class GenerateRequest(BaseModel):
