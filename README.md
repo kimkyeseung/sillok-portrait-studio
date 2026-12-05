@@ -11,7 +11,7 @@ Sillok(sillok.kr)의 사망한 역사 인물 노드에 들어갈 초상화 일�
 
 - **Apple Silicon Mac** (CUDA 없음, MLX/Metal 필요). M3 Pro / 18GB 통합 메모리에서 테스트·확정됨.
 - macOS, Python 3.11+ (설치 시 arm64 네이티브 python이어야 함 — 아래 "Apple Silicon 주의" 참고)
-- Node.js 18+ / npm
+- Node.js 20.19+ 또는 22.12+ / npm (Vite 8 요구사항)
 - Sillok Supabase 프로젝트의 **service role key** (운영 DB, 읽기+쓰기 권한)
 
 ### Apple Silicon 주의 (중요)
@@ -33,7 +33,8 @@ Z-Image Turbo 가중치는 수십 GB 단위입니다. 기본값인 4비트 사�
 ## 설치
 
 ```bash
-cd backend
+git clone https://github.com/kimkyeseung/sillok-portrait-studio.git
+cd sillok-portrait-studio/backend
 arch -arm64 python3 -m venv venv
 arch -arm64 venv/bin/python3 -m pip install -r requirements.txt
 
@@ -92,14 +93,14 @@ FastAPI 백엔드(`app/main.py`)를 그대로 감싸는 MCP 서버다 — 실제
 
 ### 설정
 
-`~/Library/Application Support/Claude/claude_desktop_config.json`에 추가(경로는 본인 환경의 절대경로로):
+`~/Library/Application Support/Claude/claude_desktop_config.json`에 추가(`/path/to/sillok-portrait-studio`는 이 레포를 clone한 절대경로로 바꾼다):
 
 ```json
 {
   "mcpServers": {
     "sillok-portrait-studio": {
-      "command": "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/venv/bin/python3",
-      "args": ["/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/mcp_server.py"]
+      "command": "/path/to/sillok-portrait-studio/backend/venv/bin/python3",
+      "args": ["/path/to/sillok-portrait-studio/backend/mcp_server.py"]
     }
   }
 }
@@ -110,7 +111,7 @@ venv의 `python3`가 Rosetta(x86_64)로 실행되면 mflux/mlx가 깨지므로(R
 
 ```json
       "command": "/usr/bin/arch",
-      "args": ["-arm64", "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/venv/bin/python3", "/Users/kimkyeseung/Documents/sillok-portrait-studio/backend/mcp_server.py"]
+      "args": ["-arm64", "/path/to/sillok-portrait-studio/backend/venv/bin/python3", "/path/to/sillok-portrait-studio/backend/mcp_server.py"]
 ```
 
 설정 후 Claude Desktop을 재시작하면 도구들이 잡힌다. `backend/.env`는 평소처럼 채워져 있어야 한다
@@ -149,7 +150,12 @@ UI 상단의 **짤 모드** 탭(또는 MCP `generate_meme`). 같은 엔진·같�
 - **상황 설명**: 그림에 들어갈 장면(한국어/영어). 농담 문구는 여기가 아니라 캡션에 쓴다 — 모델에는 "글자 없음"을 지시하고,
   캡션은 생성 후 Pillow로 시스템 한글 폰트(Apple SD Gothic Neo Bold)를 얹는다. Z-Image는 한글 글자를 제대로 못 그리고,
   이렇게 하면 문구를 바꿀 때 재생성(약 2분)이 필요 없다. 폰트는 `.env`의 `MEME_FONT_PATH`로 바꿀 수 있다.
-- **스타일**: 리액션 사진 / 웹툰 컷 / 조선 그림 패러디 / 과몰입 영화 스틸 / 대충 그린 낙서 / 귀여운 SD 캐릭터
+- **스타일**: 리액션 사진 / 개그 웹툰 컷 / 조선 풍속화 패러디 / 과몰입 영화 스틸 / 어색한 스톡 사진 / CCTV 포착 /
+  대충 그린 낙서 / 귀여운 이모티콘
+  (MCP 값: `reaction_photo`, `webtoon`, `joseon_parody`, `cinematic_drama`, `stock_photo`, `cctv`, `crude_doodle`, `cute_chibi`)
+- **표정**: (자동) / 멘붕 / 현타 / 킹받음 / 의기양양 / 당황 / 해탈 / 오열 / 의심 — 웃긴 정도를 가장 크게 좌우하는 옵션.
+  (MCP 값: `none`, `mental_breakdown`, `dead_inside`, `furious`, `smug`, `panic`, `enlightened`, `sobbing`, `suspicious`)
+  막연한 기분보다 구체적이고 살짝 황당한 상황(예: 999+ 안 읽은 알림 앞의 조선 임금)이 잘 나온다.
 - **비율**: 4:5(스레드 피드, 기본) / 1:1 / 9:16 / 16:9 — 모두 약 1MP 이하라 18GB 맥에서도 1024² 초상화와 같은 부담
 - **등장 인물(선택)**: Sillok 인물을 고르면 초상화와 같은 시대 복식 묘사가 붙는다. 초상화와 같은 대상 필터(생존 인물 등 제외)가 적용된다.
 - **캡션 레이아웃**: 클래식(흰 글씨+검은 테두리) / 상단 흰 띠(트윗 캡처풍) / 하단 검은 띠(자막풍). 생성 후 편집기에서 실시간 미리보기로 고치고
@@ -166,6 +172,7 @@ UI 상단의 **짤 모드** 탭(또는 MCP `generate_meme`). 같은 엔진·같�
 | `MFLUX_QUANTIZE` | `4`(기본, 안정적) 또는 `8`(스펙 원래 기본값 — 18GB 맥에서는 메모리 부족으로 크래시 확인됨) |
 | `MFLUX_MODEL_PATH` | `MFLUX_QUANTIZE=4`일 때만 사용, 기본값 `filipstrand/Z-Image-Turbo-mflux-4bit` |
 | `BATCH_CAFFEINATE` | `1`이면 배치 모드 실행 중 `caffeinate -i`로 맥 잠자기 방지 |
+| `MEME_FONT_PATH` | 짤 캡션용 한글 폰트 파일 경로(선택). 비우면 시스템 Apple SD Gothic Neo 등을 자동 탐색하고, 못 찾으면 짤 생성이 에러로 멈춘다 |
 
 ## 생성 대상 필터
 
